@@ -198,14 +198,14 @@ final class ProviderSettings {
         if(a>=0&&b>=0)old=old.substring(0,a)+old.substring(b+end.length());
         String model=prefs.getString("custom_model","");
         String baseUrl=prefs.getString("custom_base_url","");
-        String providerBlock="\\n\\n"+begin+"\\n[model_providers.mobile_custom_api]\\n"+
-            "name = "+toml(prefs.getString("custom_name","Custom API"))+"\\n"+
-            "base_url = "+toml(baseUrl)+"\\n"+
-            "wire_api = \\"responses\\"\\n"+
-            "env_key = \\"MOBILE_CODEX_CUSTOM_API_KEY\\"\\n"+
-            "requires_openai_auth = false\\n"+
-            "supports_websockets = false\\n"+
-            customProviderHeaders(baseUrl)+end+"\\n";
+        String providerBlock="\n\n"+begin+"\n[model_providers.mobile_custom_api]\n"+
+            "name = "+toml(prefs.getString("custom_name","Custom API"))+"\n"+
+            "base_url = "+toml(baseUrl)+"\n"+
+            "wire_api = \"responses\"\n"+
+            "env_key = \"MOBILE_CODEX_CUSTOM_API_KEY\"\n"+
+            "requires_openai_auth = false\n"+
+            "supports_websockets = false\n"+
+            customProviderHeaders(baseUrl)+end+"\n";
         // Root-level selections must precede TOML tables.
         String[] lines=old.split("\n",-1);StringBuilder root=new StringBuilder();StringBuilder rest=new StringBuilder();boolean tables=false;
         for(String line:lines){if(!tables&&line.trim().startsWith("["))tables=true;(tables?rest:root).append(line).append('\n');}
@@ -224,11 +224,11 @@ final class ProviderSettings {
         try{
             String host=URI.create(baseUrl).getHost();
             if("api.xingchiapi.com".equalsIgnoreCase(host))
-                return "http_headers = { \\"User-Agent\\" = \\"codex_cli_rs/0.177.4\\" }\\n";
+                return "http_headers = { \"User-Agent\" = \"codex_cli_rs/0.177.4\" }\n";
         }catch(Exception ignored){ /* Invalid URLs are rejected before configuration is written. */ }
         return "";
     }
-    private static String toml(String value){return "\""+value.replace("\\","\\\\").replace("\"","\\\"").replace("\n","\\n").replace("\r","\\r")+"\"";}
+    private static String toml(String value){return "\""+value.replace("\","\\\").replace("\"","\\"").replace("\n","\n").replace("\r","\\r")+"\"";}
     JSONObject delegation(){return obj("enabled",prefs.getBoolean("quota-delegation-enabled",false),"threshold",Math.max(1,Math.min(50,prefs.getInt("quota-delegation-threshold",10))));}
     JSONObject saveDelegation(JSONObject args)throws Exception{
         int threshold=args.getInt("threshold");
