@@ -212,6 +212,7 @@ final class ProviderSettings {
             .replaceAll("(?m)^\\s*model\\s*=.*(?:\\r?\\n|$)","")
             .replaceAll("(?m)^\\s*model_reasoning_effort\\s*=.*(?:\\r?\\n|$)","");
         String effort=preference("codex").optString("effort","");
+        if("max".equals(effort)||"ultra".equals(effort))effort="xhigh";
         if(!Set.of("none","minimal","low","medium","high","xhigh").contains(effort))effort="";
         String merged=(effort.isBlank()?"":"model_reasoning_effort = "+toml(effort)+"\n")
             +"model = "+toml(model)+"\nmodel_provider = \"mobile_custom_api\"\n"+rootText+rest+providerBlock;
