@@ -210,11 +210,13 @@ final class ProviderSettings {
         for(String line:lines){if(!tables&&line.trim().startsWith("["))tables=true;(tables?rest:root).append(line).append('\n');}
         String rootText=root.toString().replaceAll("(?m)^\\s*model_provider\\s*=.*(?:\\r?\\n|$)","")
             .replaceAll("(?m)^\\s*model\\s*=.*(?:\\r?\\n|$)","")
-            .replaceAll("(?m)^\\s*model_reasoning_effort\\s*=.*(?:\\r?\\n|$)","");
+            .replaceAll("(?m)^\\s*model_reasoning_effort\\s*=.*(?:\\r?\\n|$)","")
+            .replaceAll("(?m)^\\s*model_supports_reasoning_summaries\\s*=.*(?:\\r?\\n|$)","");
         String effort=preference("codex").optString("effort","");
         if("max".equals(effort)||"ultra".equals(effort))effort="xhigh";
         if(!Set.of("none","minimal","low","medium","high","xhigh").contains(effort))effort="";
-        String merged=(effort.isBlank()?"":"model_reasoning_effort = "+toml(effort)+"\n")
+        String merged="model_supports_reasoning_summaries = true\n"
+            +(effort.isBlank()?"":"model_reasoning_effort = "+toml(effort)+"\n")
             +"model = "+toml(model)+"\nmodel_provider = \"mobile_custom_api\"\n"+rootText+rest+providerBlock;
         Files.write(config.toPath(),merged.getBytes(StandardCharsets.UTF_8));
         environment.put("MOBILE_CODEX_CUSTOM_API_KEY",customProviderKeyForRuntime());
