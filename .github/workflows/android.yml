@@ -274,10 +274,7 @@ jobs:
         with:
           name: mobile-codex-test-apk
           path: |
-            artifacts/update/
-            artifacts/devtools-corresponding-source.zip
-            LICENSE
-            THIRD_PARTY_NOTICES.md
+            artifacts/update/*.apk
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
