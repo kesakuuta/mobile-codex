@@ -1948,7 +1948,9 @@
   async function disableDelegation() {
     state.delegation = await call('delegation.disable'); renderDelegation();
   }
-  function accountNeedsLogin() { return state.authState ? state.authState === 'signed_out' : !!state.ready && !C.isLoggedIn(state.account); }
+  function accountNeedsLogin() {
+    return false;
+  }
   function render(next) {
     const previousAccountScope = accountScope(state.account), nextAccountScope = accountScope(next.account);
     if (previousAccountScope !== nextAccountScope) { usageGeneration++; resetCredits = null; resetCreditBusy = false; resetCreditIdempotencyKey = ''; resetCreditSelectedId = ''; resetCreditScope = nextAccountScope; }
