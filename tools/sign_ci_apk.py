@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sign CI APKs with the existing installation key, never a generated fallback."""
+"""Sign CI APKs with the keystore supplied through the repository secret."""
 import argparse
 import base64
 import binascii
@@ -10,7 +10,6 @@ import re
 import subprocess
 import tempfile
 
-EXPECTED_CERT_SHA256 = json.loads((Path(__file__).with_name('release-policy.json')).read_text())['signingCertificateSha256'][0]
 SECRET_NAME = 'MOBILE_CODEX_SIGNING_JSON'
 
 
@@ -46,8 +45,9 @@ def checked_run(args, env):
 
 def verify_certificate(output):
     certificates = re.findall(r'Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})', output)
-    if [c.lower() for c in certificates] != [EXPECTED_CERT_SHA256]:
-        raise SigningError('APK signer does not match the pinned original certificate; refusing to publish.')
+    if len(certificates) != 1:
+        raise SigningError('Expected exactly one APK signing certificate.')
+    return certificates[0].lower()
 
 
 def sign_apk(apk, build_tools, raw):
@@ -75,12 +75,12 @@ def sign_apk(apk, build_tools, raw):
                          '--ks-pass', 'env:MC_STORE_PASSWORD', '--key-pass', 'env:MC_KEY_PASSWORD',
                          '--v4-signing-enabled', 'false', '--out', str(pending), str(apk)], env)
             result = checked_run([signer, 'verify', '--print-certs', str(pending)], env)
-            verify_certificate(result)
+            certificate_sha256 = verify_certificate(result)
             checked_run([str(Path(build_tools) / ('zipalign.exe' if os.name == 'nt' else 'zipalign')), '-c', '-P', '16', '4', str(pending)], env)
             pending.replace(apk)
         finally:
             pending.unlink(missing_ok=True)
-    print('APK signature verified against the pinned original certificate: ' + EXPECTED_CERT_SHA256)
+    print('APK signature verified. Certificate SHA-256: ' + certificate_sha256)
 
 
 def main():

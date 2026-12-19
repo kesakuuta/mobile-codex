@@ -42,7 +42,7 @@ class SyncReleaseAssetsTests(unittest.TestCase):
         digest = hashlib.sha256(files[apk]).hexdigest()
         metadata = {'versionName': version, 'versionCode': 200, 'applicationId': 'dev.mobilecodex.app',
                     'fileName': apk, 'sha256': digest, 'size': len(files[apk]),
-                    'signingCertificateSha256': [sync.EXPECTED_CERT_SHA256]}
+                    'signingCertificateSha256': ['a' * 64]}
         files[apk + '.sha256'] = (digest + '  ' + apk + '\n').encode()
         files['mobile-codex-update.json'] = (json.dumps(metadata) + '\n').encode()
         paths = {}
@@ -87,7 +87,6 @@ class SyncReleaseAssetsTests(unittest.TestCase):
             self.assertEqual({
                 'applicationId': 'dev.mobilecodex.app', 'versionCode': 200,
                 'versionName': '0.2.0', 'fileName': 'mobile-codex-0.2.0-arm64.apk',
-                'signingCertificateSha256': [sync.EXPECTED_CERT_SHA256],
             }, sync.checked_out_identity(gradle))
             gradle.write_text(gradle.read_text().replace("versionName '0.2.0'", 'versionName projectVersion'))
             with self.assertRaises(ValueError):

@@ -22,10 +22,10 @@ class CiSigningTests(unittest.TestCase):
             with self.subTest(raw=raw), self.assertRaises(signing.SigningError):
                 signing.read_credentials(raw)
 
-    def test_wrong_signer_preserves_original_apk_and_removes_temporary_key(self):
+    def test_missing_signer_preserves_original_apk_and_removes_temporary_key(self):
         self.check_signing(wrong_signer=True)
 
-    def test_expected_signer_replaces_apk_after_verification_and_cleans_key(self):
+    def test_configured_signer_replaces_apk_after_verification_and_cleans_key(self):
         self.check_signing(wrong_signer=False)
 
     def check_signing(self, wrong_signer):
@@ -43,8 +43,7 @@ class CiSigningTests(unittest.TestCase):
                     Path(args[args.index('--out') + 1]).write_bytes(b'signed')
                     return ''
                 if args[1] == 'verify':
-                    digest = '0' * 64 if wrong_signer else signing.EXPECTED_CERT_SHA256
-                    return 'Signer #1 certificate SHA-256 digest: ' + digest
+                    return '' if wrong_signer else 'Signer #1 certificate SHA-256 digest: ' + ('a' * 64)
                 return ''
             with patch.dict(os.environ, {signing.SECRET_NAME: self.secret(), 'RUNNER_TEMP': str(root)}), patch.object(signing, 'checked_run', side_effect=run):
                 if wrong_signer:
@@ -58,7 +57,7 @@ class CiSigningTests(unittest.TestCase):
             self.assertEqual(list(root.iterdir()), [apk])
 
     def test_multiple_or_missing_signers_are_rejected(self):
-        good = 'Signer #1 certificate SHA-256 digest: ' + signing.EXPECTED_CERT_SHA256
+        good = 'Signer #1 certificate SHA-256 digest: ' + ('a' * 64)
         for output in ('', good + '\n' + good):
             with self.assertRaises(signing.SigningError):
                 signing.verify_certificate(output)

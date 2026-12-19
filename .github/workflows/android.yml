@@ -169,7 +169,7 @@ jobs:
       - name: Build APK without repeating tested checks
         if: ${{ inputs.apk_only || needs.checks.outputs.tested == 'true' }}
         run: ./gradlew --no-daemon --build-cache assembleRelease
-      - name: Sign APK with the original installation key
+      - name: Sign APK with the repository signing key
         if: github.event_name != 'pull_request' || env.PRIVATE_TEST_PR == 'true'
         env:
           MOBILE_CODEX_SIGNING_JSON: ${{ secrets.MOBILE_CODEX_SIGNING_JSON }}

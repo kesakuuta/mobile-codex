@@ -186,7 +186,7 @@ The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 For a local build, provide `MOBILE_CODEX_KEYSTORE` (absolute path), `MOBILE_CODEX_KEY_ALIAS`, `MOBILE_CODEX_STORE_PASSWORD`, and `MOBILE_CODEX_KEY_PASSWORD` to use your own signing key. Otherwise, Gradle uses its local debug key. Keep keys and passwords outside the repository and use the same key for future updates.
 
-CI uses the `MOBILE_CODEX_SIGNING_JSON` repository secret and a pinned expected certificate. Forks must configure their own key/certificate; repository copies do not inherit secrets. Never commit a signing key. See [release setup](docs/app-updates.md).
+CI uses the `MOBILE_CODEX_SIGNING_JSON` repository secret and the certificate supplied by your repository secret. Forks must configure their own key/certificate; repository copies do not inherit secrets. Never commit a signing key. See [release setup](docs/app-updates.md).
 
 With an ARM64 device attached:
 

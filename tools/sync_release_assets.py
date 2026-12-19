@@ -16,7 +16,7 @@ import tempfile
 import time
 
 from prepare_update_release import inspect_apk as production_apk_metadata
-from sign_ci_apk import EXPECTED_CERT_SHA256, verify_certificate
+
 
 CANONICAL_REPO = 'nokryong/mobile-codex'
 POLL_SECONDS = 15
@@ -173,7 +173,6 @@ def checked_out_identity(build_gradle: Path = Path('app/build.gradle')) -> dict:
         'versionCode': int(version_code),
         'versionName': version_name,
         'fileName': f'mobile-codex-{version_name}-arm64.apk',
-        'signingCertificateSha256': [EXPECTED_CERT_SHA256],
     }
 
 
@@ -228,11 +227,9 @@ def validate_identity(stage: Path, version: str, expected: dict, build_tools: Pa
     for key in ('versionName', 'versionCode', 'applicationId', 'signingCertificateSha256', 'fileName', 'sha256', 'size'):
         if remote.get(key) != inspected.get(key):
             raise ValueError('Canonical APK identity mismatch: ' + key)
-    for key in ('versionName', 'versionCode', 'applicationId', 'signingCertificateSha256', 'fileName'):
+    for key in ('versionName', 'versionCode', 'applicationId', 'fileName'):
         if expected.get(key) != remote.get(key):
             raise ValueError('Mirror source identity mismatch: ' + key)
-    if remote.get('signingCertificateSha256') != [EXPECTED_CERT_SHA256]:
-        raise ValueError('Canonical APK has an unexpected signing certificate.')
     checksum = (stage / (expected_apk + '.sha256')).read_text(encoding='utf-8').strip()
     if checksum != remote['sha256'] + '  ' + expected_apk:
         raise ValueError('Canonical APK checksum file is invalid.')

@@ -30,8 +30,6 @@ def metadata(badging: str, signing: str, apk: Path, manifest: str, *, previous_v
         raise ValueError('Expected ARM64 APK')
     if int(minimum.group(1)) != POLICY['minimumSdk']:
         raise ValueError('Unexpected minimum SDK')
-    if [s.lower() for s in certificates] != POLICY['signingCertificateSha256']:
-        raise ValueError('Unexpected signing certificate')
     if int(code) <= max(POLICY['minimumPreviousVersionCode'], previous_version_code):
         raise ValueError('versionCode must increase beyond the published version')
     if expected and (int(code) != expected['versionCode'] or version != expected['versionName']):

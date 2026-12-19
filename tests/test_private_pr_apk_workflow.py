@@ -40,7 +40,7 @@ class PrivatePrApkWorkflowTests(unittest.TestCase):
         self.metadata = dict(versionName='0.2.8', applicationId='dev.mobilecodex.app', fileName=self.apk.name,
                              sha256=digest, size=self.apk.stat().st_size, versionCode=68, minimumSdk=29, abi='arm64-v8a',
                              debuggable=False, testOnly=False,
-                             signingCertificateSha256=['f9a8d59abf5ab33b44879ade1b9500c385b2cf03e1cb17f94936eadb85337bd7'])
+                             signingCertificateSha256=['a' * 64])
         (self.update / 'mobile-codex-update.json').write_text(json.dumps(self.metadata), encoding='utf-8')
         (self.update / (self.apk.name + '.sha256')).write_text(digest + '  ' + self.apk.name, encoding='utf-8')
         (self.root / 'artifacts/devtools-corresponding-source.zip').write_bytes(b'separate source archive')
@@ -187,7 +187,7 @@ class PrivatePrApkWorkflowTests(unittest.TestCase):
         self.assertIn("if: env.PRIVATE_TEST_PR == 'true' && !inputs.apk_only", STEP)
         self.assertIn('needs: checks', WORKFLOW)
         self.assertLess(WORKFLOW.index('- name: Build and check Android app'), WORKFLOW.index('- name: Publish private pull request test build'))
-        self.assertLess(WORKFLOW.index('- name: Sign APK with the original installation key'), WORKFLOW.index('- name: Publish private pull request test build'))
+        self.assertLess(WORKFLOW.index('- name: Sign APK with the repository signing key'), WORKFLOW.index('- name: Publish private pull request test build'))
         self.assertLess(WORKFLOW.index('- name: Prepare verified update assets'), WORKFLOW.index('- name: Publish private pull request test build'))
         self.assertLess(WORKFLOW.index('- name: Publish private pull request test build'), WORKFLOW.index('- name: Upload private pull request test APK'))
 

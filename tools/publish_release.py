@@ -40,8 +40,10 @@ def validate_assets(folder: Path, *, apk_path=None, build_tools=None) -> tuple[d
     if apk_path is not None and apk_path.resolve() != apk.resolve():
         raise ValueError('Explicit APK path does not match the update manifest')
     policy = json.loads(Path(__file__).with_name('release-policy.json').read_text())
+    certificates = metadata.get('signingCertificateSha256')
     if (metadata.get('debuggable') is not False or metadata.get('testOnly') is not False
-            or metadata.get('signingCertificateSha256') != policy['signingCertificateSha256']
+            or not isinstance(certificates, list) or len(certificates) != 1
+            or not isinstance(certificates[0], str) or not re.fullmatch(r'[0-9a-f]{64}', certificates[0])
             or metadata.get('abi') != policy['abi'] or metadata.get('minimumSdk') != policy['minimumSdk']
             or type(metadata.get('versionCode')) is not int or metadata['versionCode'] <= policy['minimumPreviousVersionCode']):
         raise ValueError('Update manifest is not a compatible production APK')
@@ -85,7 +87,7 @@ def publish(*, folder=Path('artifacts/update'), apk_path=None, build_tools=None,
     if not existing:
         notes = (f'## Install\nDownload **{metadata["fileName"]}** below and open it on an ARM64 device running Android 10 or later.\n\n'
                  'This is an independent client, not an official OpenAI app. Review the README for setup and limitations.\n\n'
-                 'The APK uses the existing release signing key. Your installed app must have a compatible package and signing certificate.\n\n'
+                 'The APK is signed with the release key configured by this repository. Updates require the same signing key as the installed app.\n\n'
                  '## Source and verification\nThe source archives for this tag contain the app source. '
                  '`devtools-corresponding-source.zip` contains pinned development-tool sources, patches, and build recipes. '
                  'The JSON manifest and SHA-256 file describe the verified APK. Third-party licenses are retained.\n\n'
