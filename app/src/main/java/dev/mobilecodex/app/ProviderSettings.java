@@ -203,7 +203,6 @@ final class ProviderSettings {
             "wire_api = \"responses\"\n"+
             "env_key = \"MOBILE_CODEX_CUSTOM_API_KEY\"\n"+
             "requires_openai_auth = false\n"+
-            "disable_response_storage = true\n"+
             "supports_websockets = false\n"+end+"\n";
         // Root-level selections must precede TOML tables.
         String[] lines=old.split("\n",-1);StringBuilder root=new StringBuilder();StringBuilder rest=new StringBuilder();boolean tables=false;
@@ -211,11 +210,12 @@ final class ProviderSettings {
         String rootText=root.toString().replaceAll("(?m)^\\s*model_provider\\s*=.*(?:\\r?\\n|$)","")
             .replaceAll("(?m)^\\s*model\\s*=.*(?:\\r?\\n|$)","")
             .replaceAll("(?m)^\\s*model_reasoning_effort\\s*=.*(?:\\r?\\n|$)","")
-            .replaceAll("(?m)^\\s*model_supports_reasoning_summaries\\s*=.*(?:\\r?\\n|$)","");
+            .replaceAll("(?m)^\\s*model_supports_reasoning_summaries\\s*=.*(?:\\r?\\n|$)","")
+            .replaceAll("(?m)^\\s*disable_response_storage\\s*=.*(?:\\r?\\n|$)","");
         String effort=preference("codex").optString("effort","");
         if("max".equals(effort)||"ultra".equals(effort))effort="xhigh";
         if(!Set.of("none","minimal","low","medium","high","xhigh").contains(effort))effort="";
-        String merged="model_supports_reasoning_summaries = true\n"
+        String merged="disable_response_storage = true\nmodel_supports_reasoning_summaries = true\n"
             +(effort.isBlank()?"":"model_reasoning_effort = "+toml(effort)+"\n")
             +"model = "+toml(model)+"\nmodel_provider = \"mobile_custom_api\"\n"+rootText+rest+providerBlock;
         Files.write(config.toPath(),merged.getBytes(StandardCharsets.UTF_8));
