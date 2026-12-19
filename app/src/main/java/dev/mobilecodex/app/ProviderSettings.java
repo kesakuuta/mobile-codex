@@ -208,9 +208,13 @@ final class ProviderSettings {
         // Root-level selections must precede TOML tables.
         String[] lines=old.split("\n",-1);StringBuilder root=new StringBuilder();StringBuilder rest=new StringBuilder();boolean tables=false;
         for(String line:lines){if(!tables&&line.trim().startsWith("["))tables=true;(tables?rest:root).append(line).append('\n');}
-        String rootText=root.toString().replaceAll("(?m)^\s*model_provider\s*=.*(?:\r?\n|$)","")
-            .replaceAll("(?m)^\s*model\s*=.*(?:\r?\n|$)","");
-        String merged="model = "+toml(model)+"\nmodel_provider = \"mobile_custom_api\"\n"+rootText+rest+providerBlock;
+        String rootText=root.toString().replaceAll("(?m)^\\s*model_provider\\s*=.*(?:\\r?\\n|$)","")
+            .replaceAll("(?m)^\\s*model\\s*=.*(?:\\r?\\n|$)","")
+            .replaceAll("(?m)^\\s*model_reasoning_effort\\s*=.*(?:\\r?\\n|$)","");
+        String effort=preference("codex").optString("effort","");
+        if(!Set.of("none","minimal","low","medium","high","xhigh").contains(effort))effort="";
+        String merged=(effort.isBlank()?"":"model_reasoning_effort = "+toml(effort)+"\\n")
+            +"model = "+toml(model)+"\\nmodel_provider = \\"mobile_custom_api\\"\\n"+rootText+rest+providerBlock;
         Files.write(config.toPath(),merged.getBytes(StandardCharsets.UTF_8));
         environment.put("MOBILE_CODEX_CUSTOM_API_KEY",customProviderKeyForRuntime());
     }
