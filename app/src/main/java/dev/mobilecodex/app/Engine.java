@@ -501,20 +501,28 @@ public final class Engine {
     }
     private void includeCustomModel() {
         if (!providerSettings.customConfigured()) return;
-        String id = providerSettings.customProvider().optString("model");
+        JSONObject custom = providerSettings.customProvider();
+        String id = custom.optString("model");
         if (id.isBlank()) return;
         if (models == null) models = new JSONArray();
-        boolean found = false;
+        LinkedHashSet<String> wanted = new LinkedHashSet<>();
+        wanted.add(id);
+        JSONArray stored = custom.optJSONArray("models");
+        for (int i = 0; stored != null && i < stored.length(); i++) { String item = stored.optString(i); if (!item.isBlank()) wanted.add(item); }
+        HashSet<String> present = new HashSet<>();
         try {
             for (int i=0;i<models.length();i++) {
                 JSONObject item=models.optJSONObject(i);
                 if (item==null) continue;
-                boolean custom = id.equals(item.optString("model",item.optString("id")));
-                if (custom) found = true;
-                // The configured custom model is the default for new chats.
-                item.put("isDefault", custom);
+                String itemId = item.optString("model",item.optString("id"));
+                present.add(itemId);
+                // The model chosen for the custom provider is the default for new chats.
+                item.put("isDefault", id.equals(itemId));
             }
-            if (!found) models.put(obj("id",id,"model",id,"displayName",id,"description","Custom API provider model","isDefault",true));
+            for (String model : wanted) {
+                if (present.contains(model)) continue;
+                models.put(obj("id",model,"model",model,"displayName",model,"description","Custom API provider model","isDefault",id.equals(model)));
+            }
         } catch (org.json.JSONException ignored) {}
     }
     private void persist() {
@@ -1260,6 +1268,15 @@ public final class Engine {
                         stopCodex(); reply.complete(obj("ok", true), null);
                     }
                     case "settings.provider.save" -> { ensureEngineIdle(); providerSettings.saveDefault(args); publish(); reply.complete(snapshot(),null); }
+                    case "settings.customProvider.models" -> {
+                        // Network call: keep it off the single-threaded action queue.
+                        JSONObject request = args;
+                        Thread fetcher = new Thread(() -> {
+                            try { reply.complete(providerSettings.fetchCustomModels(request), null); }
+                            catch (Exception error) { reply.complete(null, error); }
+                        }, "custom-provider-models");
+                        fetcher.setDaemon(true); fetcher.start();
+                    }
                     case "settings.customProvider.save" -> { ensureEngineIdle(); providerSettings.saveCustom(args); includeCustomModel(); stopCodex(); publish(); reply.complete(snapshot(),null); }
                     case "settings.local.add" -> { ensureEngineIdle(); providerSettings.addLocal(args); publish(); reply.complete(snapshot(),null); }
                     case "settings.local.remove" -> { ensureEngineIdle(); providerSettings.removeLocal(args.getString("key")); publish(); reply.complete(snapshot(),null); }

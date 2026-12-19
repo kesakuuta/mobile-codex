@@ -2666,20 +2666,65 @@
       customCard.append(node('strong',t('Свой API-провайдер')));
       const customInfo=node('p',custom.configured?(custom.name+' · '+custom.baseUrl+' · '+custom.model):t('Не настроен. Поддерживается OpenAI Responses API.'),'muted');
       customCard.dataset.provider='custom';
-      const draft=customProviderDraft;
-      const cName=node('input',null,'text-input'),cBase=node('input',null,'text-input'),cModel=node('input',null,'text-input'),cKey=node('input',null,'text-input');
+      const draft=customProviderDraft,savedModels=Array.isArray(custom.models)?custom.models:[];
+      const cName=node('input',null,'text-input'),cBase=node('input',null,'text-input'),cKey=node('input',null,'text-input'),cManual=node('input',null,'text-input');
       cName.type='text';cName.maxLength=40;cName.placeholder='XingChi';cName.value=draft.name??(custom.name||'');
       cBase.type='url';cBase.maxLength=500;cBase.placeholder='https://api.example.com/v1';cBase.value=draft.baseUrl??(custom.baseUrl||'');
-      cModel.type='text';cModel.maxLength=256;cModel.autocapitalize='off';cModel.autocomplete='off';cModel.spellcheck=false;cModel.value=draft.model??(custom.model||'');
       cKey.type='password';cKey.maxLength=2048;cKey.autocomplete='off';cKey.placeholder=custom.configured?t('Оставь пустым, чтобы не менять'):t('Ключ хранится локально в данных приложения');
+      cManual.type='text';cManual.maxLength=256;cManual.autocapitalize='off';cManual.autocomplete='off';cManual.spellcheck=false;cManual.placeholder=t('ID модели вручную');cManual.value=draft.manualModel||'';
       cName.addEventListener('input',()=>{customProviderDraft.name=cName.value;});
       cBase.addEventListener('input',()=>{customProviderDraft.baseUrl=cBase.value;});
-      cModel.addEventListener('input',()=>{customProviderDraft.model=cModel.value;});
-      const customButton=button(t('Сохранить изменения'),async()=>{
-        const name=cName.value.trim(),baseUrl=cBase.value.trim(),model=cModel.value.trim(),apiKey=cKey.value.trim();
-        if(!baseUrl||!model){toast(t('Укажи адрес API и ID модели.'));return;}
+      cManual.addEventListener('input',()=>{customProviderDraft.manualModel=cManual.value;});
+      // The list comes from the provider (fetched, not yet saved) or from what is already saved.
+      let listed=Array.isArray(draft.models)?draft.models:savedModels,chosen=draft.model??(custom.model||'');
+      const modelSelect=node('select'),modelField=settingsField(t('Модель'),modelSelect),manualField=settingsField(t('ID модели вручную'),cManual),addedHost=node('div',null,'custom-added-models');
+      modelSelect.addEventListener('change',()=>{chosen=modelSelect.value;customProviderDraft.model=chosen;renderAdded();});
+      function renderModels(){
+        const items=[...new Set([...listed,...(chosen?[chosen]:[])])];
+        modelSelect.replaceChildren();
+        if(!items.length){modelSelect.add(new Option(t('Сначала получи список моделей'),''));modelSelect.disabled=true;}
+        else{for(const id of items)modelSelect.add(new Option(id,id));modelSelect.disabled=false;modelSelect.value=items.includes(chosen)?chosen:items[0];chosen=modelSelect.value;}
+        manualField.style.display=customProviderDraft.manual?'':'none';
+        renderAdded();
+      }
+      function renderAdded(){
+        addedHost.replaceChildren();
+        const pendingList=Array.isArray(customProviderDraft.models);
+        if(pendingList)addedHost.append(node('p',t('Получено моделей: ')+listed.length+'. '+t('Нажми «Сохранить изменения», чтобы добавить их в приложение.'),'muted'));
+        if(!savedModels.length){if(!pendingList)addedHost.append(node('p',t('Моделей пока нет. Укажи адрес и ключ и нажми «Получить модели».'),'muted'));return;}
+        addedHost.append(node('strong',t('Добавленные модели')+' ('+savedModels.length+')'));
+        for(const id of savedModels){
+          const row=node('div',null,'recovery-item'),desc=node('div');
+          desc.append(node('strong',id));
+          if(id===custom.model)desc.append(node('small',t('Активная по умолчанию')));
+          row.append(desc);addedHost.append(row);
+        }
+      }
+      const fetchButton=button(t('Получить модели'),async()=>{
+        const baseUrl=cBase.value.trim(),apiKey=cKey.value.trim();
+        if(!baseUrl){toast(t('Укажи адрес API.'));return;}
         if(!apiKey&&!custom.configured){toast(t('Укажи API-ключ.'));return;}
-        await call('settings.customProvider.save',{name,baseUrl,model,apiKey});
+        try{
+          const result=await call('settings.customProvider.models',{baseUrl,apiKey});
+          const ids=Array.isArray(result?.models)?result.models:[];
+          customProviderDraft.models=ids;customProviderDraft.manual=false;listed=ids;
+          chosen=ids.includes(chosen)?chosen:(ids.includes(custom.model)?custom.model:(ids[0]||''));
+          customProviderDraft.model=chosen;renderModels();
+          toast(t('Получено моделей: ')+ids.length);
+        }catch(error){
+          // Some providers have no model list: allow typing the ID once the request fails.
+          customProviderDraft.manual=true;renderModels();throw error;
+        }
+      },'secondary-button');
+      fetchButton.dataset.customFetch='models';
+      const customButton=button(t('Сохранить изменения'),async()=>{
+        const name=cName.value.trim(),baseUrl=cBase.value.trim(),apiKey=cKey.value.trim();
+        const model=(customProviderDraft.manual&&cManual.value.trim())||chosen;
+        if(!baseUrl){toast(t('Укажи адрес API.'));return;}
+        if(!model){toast(t('Сначала получи список моделей и выбери модель.'));return;}
+        if(!apiKey&&!custom.configured){toast(t('Укажи API-ключ.'));return;}
+        const models=[...new Set([...listed,model])];
+        await call('settings.customProvider.save',{name,baseUrl,model,apiKey,models});
         customProviderDraft={};cKey.value='';
         toast(t('Провайдер сохранён. Runtime перезапустится с новыми настройками.'));
         // Select the saved model right away; the list is rebuilt asynchronously after the runtime restarts.
@@ -2689,7 +2734,8 @@
         };pick();
       },'secondary-button');
       customButton.dataset.providerSave='custom';
-      customCard.append(customInfo,settingsField(t('Название провайдера'),cName),settingsField(t('Адрес API · OpenAI Responses'),cBase),settingsField(t('ID модели'),cModel),settingsField(t('API-ключ'),cKey),customButton);host.append(customCard);
+      renderModels();
+      customCard.append(customInfo,settingsField(t('Название провайдера'),cName),settingsField(t('Адрес API · OpenAI Responses'),cBase),settingsField(t('API-ключ'),cKey),fetchButton,modelField,manualField,addedHost,customButton);host.append(customCard);
       for(const [id,title] of [['codex','Codex'],['claude','Claude Code'],['agy','Gemini / Antigravity'],['local','Local']]){
         const pref=state.providerDefaults?.[id]||{},card=node('section',null,'devtools-card provider-default-card');
         card.dataset.provider=id;card.append(node('strong',title));

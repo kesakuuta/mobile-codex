@@ -2315,3 +2315,51 @@ test('new-chat model defaults are independent of existing session settings',asyn
  w.mobileCodexEvent('state',{...snapshot,threadId:'old-chat',models,sessionModel:'old',sessionEffort:'low',providerDefaults:defaults});
  assert.equal(d.getElementById('model').value,'old');assert.equal(d.getElementById('effort').value,'low');
 });
+
+test('custom provider fetches models, lists the added ones and saves the chosen model', async () => {
+ let fail = false;
+ const {w,snapshot,calls} = setup({
+  'settings.customProvider.models': async () => { if (fail) throw new Error('403 insufficient balance'); return {models:['gpt-6.3-astra','small-model']}; },
+  'settings.customProvider.save': async () => ({})
+ }, {agents:true, language:'en'}); await tick(); const d = w.document;
+ w.mobileCodexEvent('state', {...snapshot, customProvider:{configured:true,name:'XingChi',baseUrl:'https://api.xingchiapi.com/v1',model:'gpt-6.3-astra',models:['gpt-6.3-astra']}}); await tick();
+ d.getElementById('settings').click(); await tick(); d.querySelector('[data-settings-tab="ai"]').click(); await tick(); await tick();
+ const card = () => d.querySelector('[data-provider="custom"]');
+ assert.equal(card().querySelector('input[placeholder="ID модели вручную"]').closest('label').style.display, 'none', 'manual ID is hidden until a fetch fails');
+ assert.equal([...card().querySelectorAll('input')].some(i => i.placeholder === 'ID модели' ), false, 'no free-text model field any more');
+ assert.deepEqual([...card().querySelectorAll('select option')].map(o => o.value), ['gpt-6.3-astra']);
+ assert.match(card().querySelector('.custom-added-models').textContent, /gpt-6\.3-astra/);
+ card().querySelector('[data-custom-fetch="models"]').click(); await tick(); await tick();
+ assert.deepEqual(calls.filter(c => c.action === 'settings.customProvider.models').map(c => c.args), [{baseUrl:'https://api.xingchiapi.com/v1',apiKey:''}]);
+ assert.deepEqual([...card().querySelectorAll('select option')].map(o => o.value), ['gpt-6.3-astra','small-model']);
+ assert.match(card().querySelector('.custom-added-models').textContent, /2/);
+ const select = card().querySelector('select'); select.value = 'small-model'; select.dispatchEvent(new w.Event('change')); await tick();
+ card().querySelector('[data-provider-save="custom"]').click(); await tick(); await tick();
+ const saved = calls.filter(c => c.action === 'settings.customProvider.save');
+ assert.equal(saved.length, 1);
+ assert.equal(saved[0].args.model, 'small-model');
+ assert.deepEqual(saved[0].args.models, ['gpt-6.3-astra','small-model']);
+ assert.equal(saved[0].args.apiKey, '');
+});
+
+test('custom provider offers manual model ID only after the model list could not be fetched', async () => {
+ const {w,snapshot,calls} = setup({
+  'settings.customProvider.models': async () => { throw new Error('403 insufficient balance'); },
+  'settings.customProvider.save': async () => ({})
+ }, {agents:true, language:'en'}); await tick(); const d = w.document;
+ w.mobileCodexEvent('state', {...snapshot, customProvider:{configured:false,name:'Custom API',baseUrl:'',model:'',models:[]}}); await tick();
+ d.getElementById('settings').click(); await tick(); d.querySelector('[data-settings-tab="ai"]').click(); await tick(); await tick();
+ const card = () => d.querySelector('[data-provider="custom"]');
+ const fields = [...card().querySelectorAll('input')];
+ const base = fields.find(i => i.type === 'url'), key = fields.find(i => i.type === 'password');
+ base.value = 'https://api.example.com/v1'; base.dispatchEvent(new w.Event('input'));
+ key.value = 'sk-test';
+ card().querySelector('[data-custom-fetch="models"]').click(); await tick(); await tick(); await tick();
+ assert.equal(card().querySelector('input[placeholder="ID модели вручную"]').closest('label').style.display, '');
+ const manual = card().querySelector('input[placeholder="ID модели вручную"]'); manual.value = 'my-model'; manual.dispatchEvent(new w.Event('input'));
+ card().querySelector('[data-provider-save="custom"]').click(); await tick(); await tick();
+ const saved = calls.filter(c => c.action === 'settings.customProvider.save');
+ assert.equal(saved.length, 1);
+ assert.equal(saved[0].args.model, 'my-model');
+ assert.equal(saved[0].args.apiKey, 'sk-test');
+});

@@ -3,7 +3,11 @@ package dev.mobilecodex.app;
 import android.content.Context;
 import android.content.SharedPreferences;
 import java.io.IOException;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
 import java.net.URI;
+import java.net.URL;
 import java.util.*;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -92,27 +96,98 @@ final class ProviderSettings {
     }
     JSONObject customProvider(){
         return obj("configured",customConfigured(),"name",prefs.getString("custom_name","Custom API"),
-            "baseUrl",prefs.getString("custom_base_url",""),"model",prefs.getString("custom_model",""));
+            "baseUrl",prefs.getString("custom_base_url",""),"model",prefs.getString("custom_model",""),"models",customModels());
     }
-    JSONObject saveCustom(JSONObject args)throws Exception{
-        String name=bounded(args.optString("name","Custom API"),40);
-        String base=bounded(args.getString("baseUrl"),500);
-        String model=bounded(args.getString("model"),256);
-        String key=bounded(args.optString("apiKey",""),2048);
+    private static String normalizeBase(String base)throws IOException{
         try{
             URI uri=new URI(base);
             if(uri.getHost()==null||uri.getUserInfo()!=null||uri.getQuery()!=null||uri.getFragment()!=null||
                 !Set.of("https","http").contains(uri.getScheme())||uri.getPort()>65535||
                 !(uri.getRawPath()==null||uri.getRawPath().isEmpty()||uri.getRawPath().equals("/")||uri.getRawPath().equals("/v1")))
                 throw new IOException("Invalid endpoint");
-            base=uri.getScheme()+"://"+uri.getAuthority()+((uri.getRawPath()==null||uri.getRawPath().isEmpty()||uri.getRawPath().equals("/"))?"/v1":uri.getRawPath().replaceAll("/$",""));
+            return uri.getScheme()+"://"+uri.getAuthority()+((uri.getRawPath()==null||uri.getRawPath().isEmpty()||uri.getRawPath().equals("/"))?"/v1":uri.getRawPath().replaceAll("/$",""));
         }catch(Exception e){throw new IOException("Укажи корректный URL API, например https://api.example.com/v1");}
+    }
+    /** Unique, trimmed model IDs in alphabetical order; bounded so stored settings stay small. */
+    private static JSONArray cleanModels(JSONArray raw){
+        TreeMap<String,String> unique=new TreeMap<>();
+        for(int i=0;raw!=null&&i<raw.length();i++){
+            String id=raw.optString(i,"").trim();
+            if(id.isEmpty()||id.length()>256)continue;
+            unique.putIfAbsent(id.toLowerCase(Locale.ROOT),id);
+            if(unique.size()>=500)break;
+        }
+        JSONArray out=new JSONArray();for(String id:unique.values())out.put(id);
+        return out;
+    }
+    JSONArray customModels(){
+        try{return cleanModels(new JSONArray(prefs.getString("custom_models","[]")));}
+        catch(JSONException e){return new JSONArray();}
+    }
+    private static String readBounded(InputStream stream,int limit)throws IOException{
+        if(stream==null)return "";
+        ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buffer=new byte[8192];int read;
+        while((read=stream.read(buffer))>=0){
+            if(out.size()+read>limit)throw new IOException("Ответ провайдера слишком большой.");
+            out.write(buffer,0,read);
+        }
+        return new String(out.toByteArray(),StandardCharsets.UTF_8);
+    }
+    /** Asks the provider for its model list. The key is only sent to the endpoint the user entered. */
+    JSONObject fetchCustomModels(JSONObject args)throws Exception{
+        String base=normalizeBase(bounded(args.getString("baseUrl"),500));
+        String key=bounded(args.optString("apiKey",""),2048);
+        if(key.isBlank()){
+            if(prefs.getString("custom_api_key_enc","").isBlank())throw new IOException("Укажи API-ключ.");
+            key=customProviderKeyForRuntime();
+        }
+        HttpURLConnection connection=(HttpURLConnection)new URL(base+"/models").openConnection();
+        try{
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(10000);connection.setReadTimeout(20000);
+            connection.setRequestMethod("GET");
+            connection.setRequestProperty("Authorization","Bearer "+key);
+            connection.setRequestProperty("Accept","application/json");
+            int code=connection.getResponseCode();
+            String body=readBounded(code>=200&&code<300?connection.getInputStream():connection.getErrorStream(),1<<20);
+            if(code<200||code>=300){
+                String detail=body.replace(key,"***").replaceAll("\\s+"," ").trim();
+                if(detail.length()>200)detail=detail.substring(0,200);
+                throw new IOException("Провайдер ответил "+code+(detail.isEmpty()?"":": "+detail));
+            }
+            JSONArray data;
+            try{
+                JSONObject json=new JSONObject(body);
+                data=json.optJSONArray("data");
+                if(data==null)data=json.optJSONArray("models");
+            }catch(JSONException e){throw new IOException("Ответ провайдера не похож на список моделей.");}
+            if(data==null)throw new IOException("Ответ провайдера не содержит список моделей.");
+            JSONArray raw=new JSONArray();
+            for(int i=0;i<data.length();i++){
+                Object item=data.opt(i);
+                if(item instanceof JSONObject)raw.put(((JSONObject)item).optString("id",((JSONObject)item).optString("name","")));
+                else if(item instanceof String)raw.put(item);
+            }
+            JSONArray ids=cleanModels(raw);
+            if(ids.length()==0)throw new IOException("Провайдер не вернул ни одной модели.");
+            return obj("models",ids);
+        }finally{connection.disconnect();}
+    }
+    JSONObject saveCustom(JSONObject args)throws Exception{
+        String name=bounded(args.optString("name","Custom API"),40);
+        String base=bounded(args.getString("baseUrl"),500);
+        String model=bounded(args.getString("model"),256);
+        String key=bounded(args.optString("apiKey",""),2048);
+        base=normalizeBase(base);
         String encrypted=prefs.getString("custom_api_key_enc","");
         // An empty key field keeps the key that is already stored.
         if(model.isBlank()||(key.isBlank()&&encrypted.isBlank()))throw new IOException("Нужны model ID и API key.");
         if(!key.isBlank()){try{encrypted=encryptKey(key);}catch(Exception e){throw new IOException("Не удалось защитить API-ключ хранилищем Android.",e);}}
+        JSONArray models=args.has("models")?cleanModels(args.optJSONArray("models")):customModels();
+        boolean listed=false;for(int i=0;i<models.length();i++)if(model.equals(models.optString(i)))listed=true;
+        if(!listed){models.put(model);models=cleanModels(models);}
         if(!prefs.edit().putString("custom_name",name.isBlank()?"Custom API":name).putString("custom_base_url",base)
-            .putString("custom_model",model).putString("custom_api_key_enc",encrypted).commit())throw new IOException("Не удалось сохранить провайдера.");
+            .putString("custom_model",model).putString("custom_models",models.toString()).putString("custom_api_key_enc",encrypted).commit())throw new IOException("Не удалось сохранить провайдера.");
         return customProvider();
     }
     void configure(File config, Map<String,String> environment)throws IOException{
