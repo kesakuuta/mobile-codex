@@ -1949,7 +1949,7 @@
     state.delegation = await call('delegation.disable'); renderDelegation();
   }
   function accountNeedsLogin() {
-    return false;
+  return state.authState === 'signed_out';
   }
   function render(next) {
     const previousAccountScope = accountScope(state.account), nextAccountScope = accountScope(next.account);
