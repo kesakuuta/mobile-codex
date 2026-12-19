@@ -202,7 +202,8 @@ final class ProviderSettings {
             "base_url = "+toml(prefs.getString("custom_base_url",""))+"\n"+
             "wire_api = \"responses\"\n"+
             "env_key = \"MOBILE_CODEX_CUSTOM_API_KEY\"\n"+
-            "requires_openai_auth = false\n"+end+"\n";
+            "requires_openai_auth = false\n"+
+            "supports_websockets = false\n"+end+"\n";
         // Root-level selections must precede TOML tables.
         String[] lines=old.split("\n",-1);StringBuilder root=new StringBuilder();StringBuilder rest=new StringBuilder();boolean tables=false;
         for(String line:lines){if(!tables&&line.trim().startsWith("["))tables=true;(tables?rest:root).append(line).append('\n');}
