@@ -98,7 +98,7 @@ final class ProviderSettings {
         String name=bounded(args.optString("name","Custom API"),40);
         String base=bounded(args.getString("baseUrl"),500);
         String model=bounded(args.getString("model"),256);
-        String key=bounded(args.getString("apiKey"),2048);
+        String key=bounded(args.optString("apiKey",""),2048);
         try{
             URI uri=new URI(base);
             if(uri.getHost()==null||uri.getUserInfo()!=null||uri.getQuery()!=null||uri.getFragment()!=null||
@@ -107,9 +107,10 @@ final class ProviderSettings {
                 throw new IOException("Invalid endpoint");
             base=uri.getScheme()+"://"+uri.getAuthority()+((uri.getRawPath()==null||uri.getRawPath().isEmpty()||uri.getRawPath().equals("/"))?"/v1":uri.getRawPath().replaceAll("/$",""));
         }catch(Exception e){throw new IOException("Укажи корректный URL API, например https://api.example.com/v1");}
-        if(model.isBlank()||key.isBlank())throw new IOException("Нужны model ID и API key.");
-        String encrypted;
-        try{encrypted=encryptKey(key);}catch(Exception e){throw new IOException("Не удалось защитить API-ключ хранилищем Android.",e);}
+        String encrypted=prefs.getString("custom_api_key_enc","");
+        // An empty key field keeps the key that is already stored.
+        if(model.isBlank()||(key.isBlank()&&encrypted.isBlank()))throw new IOException("Нужны model ID и API key.");
+        if(!key.isBlank()){try{encrypted=encryptKey(key);}catch(Exception e){throw new IOException("Не удалось защитить API-ключ хранилищем Android.",e);}}
         if(!prefs.edit().putString("custom_name",name.isBlank()?"Custom API":name).putString("custom_base_url",base)
             .putString("custom_model",model).putString("custom_api_key_enc",encrypted).commit())throw new IOException("Не удалось сохранить провайдера.");
         return customProvider();

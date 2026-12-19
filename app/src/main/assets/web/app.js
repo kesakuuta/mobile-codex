@@ -19,6 +19,7 @@
   let fileContextGeneration = 0, fileReadSeq = 0, fileInputContext = null, searchTimer;
   let fileTextMode = false, activeFileSearch = '';
   const fileDrafts = new Map();
+  let customProviderDraft = {};
   let draftContext = {attachments: [], mentions: [], skills: [], consultPro:false}, draftOptions = {model:'', effort:''}, autocomplete = {items: [], index: -1, token: '', type: '', version: 0};
   const handledReceipts = new Set(), handledVoiceReceipts = new Set();
   let dictationState = {phase:'idle'}, dictationTimer = null;
@@ -2664,12 +2665,22 @@
       const custom=state.customProvider||{},customCard=node('section',null,'devtools-card provider-default-card');
       customCard.append(node('strong',t('Свой API-провайдер')));
       const customInfo=node('p',custom.configured?(custom.name+' · '+custom.baseUrl+' · '+custom.model):t('Не настроен. Поддерживается OpenAI Responses API.'),'muted');
-      const customButton=button(t(custom.configured?'Изменить подключение':'Подключить свой API'),async()=>{
-        const name=await input(t('Название провайдера'),t('Например, XingChi'),custom.name||'XingChi');if(name===null)return;
-        const baseUrl=await input(t('Адрес API'),t('Нужен endpoint /v1, например https://api.example.com/v1'),custom.baseUrl||'https://api.xingchiapi.com/v1');if(baseUrl===null)return;
-        const model=await input(t('ID модели'),t('Точный model ID из каталога провайдера'),custom.model||'');if(model===null)return;
-        const apiKey=await input(t('API-ключ'),t('Ключ хранится локально в данных приложения'), '');if(apiKey===null)return;
+      customCard.dataset.provider='custom';
+      const draft=customProviderDraft;
+      const cName=node('input',null,'text-input'),cBase=node('input',null,'text-input'),cModel=node('input',null,'text-input'),cKey=node('input',null,'text-input');
+      cName.type='text';cName.maxLength=40;cName.placeholder='XingChi';cName.value=draft.name??(custom.name||'');
+      cBase.type='url';cBase.maxLength=500;cBase.placeholder='https://api.example.com/v1';cBase.value=draft.baseUrl??(custom.baseUrl||'');
+      cModel.type='text';cModel.maxLength=256;cModel.autocapitalize='off';cModel.autocomplete='off';cModel.spellcheck=false;cModel.value=draft.model??(custom.model||'');
+      cKey.type='password';cKey.maxLength=2048;cKey.autocomplete='off';cKey.placeholder=custom.configured?t('Оставь пустым, чтобы не менять'):t('Ключ хранится локально в данных приложения');
+      cName.addEventListener('input',()=>{customProviderDraft.name=cName.value;});
+      cBase.addEventListener('input',()=>{customProviderDraft.baseUrl=cBase.value;});
+      cModel.addEventListener('input',()=>{customProviderDraft.model=cModel.value;});
+      const customButton=button(t('Сохранить изменения'),async()=>{
+        const name=cName.value.trim(),baseUrl=cBase.value.trim(),model=cModel.value.trim(),apiKey=cKey.value.trim();
+        if(!baseUrl||!model){toast(t('Укажи адрес API и ID модели.'));return;}
+        if(!apiKey&&!custom.configured){toast(t('Укажи API-ключ.'));return;}
         await call('settings.customProvider.save',{name,baseUrl,model,apiKey});
+        customProviderDraft={};cKey.value='';
         toast(t('Провайдер сохранён. Runtime перезапустится с новыми настройками.'));
         // Select the saved model right away; the list is rebuilt asynchronously after the runtime restarts.
         let tries=0;const pick=()=>{
@@ -2677,7 +2688,8 @@
           if(++tries<20)window.setTimeout(pick,500);
         };pick();
       },'secondary-button');
-      customCard.append(customInfo,customButton);host.append(customCard);
+      customButton.dataset.providerSave='custom';
+      customCard.append(customInfo,settingsField(t('Название провайдера'),cName),settingsField(t('Адрес API · OpenAI Responses'),cBase),settingsField(t('ID модели'),cModel),settingsField(t('API-ключ'),cKey),customButton);host.append(customCard);
       for(const [id,title] of [['codex','Codex'],['claude','Claude Code'],['agy','Gemini / Antigravity'],['local','Local']]){
         const pref=state.providerDefaults?.[id]||{},card=node('section',null,'devtools-card provider-default-card');
         card.dataset.provider=id;card.append(node('strong',title));
