@@ -71,7 +71,7 @@ public class ProviderSettingsTest {
         }finally{Files.deleteIfExists(path);Files.deleteIfExists(outside);}
     }
     @Test public void xingchiUsesWhitelistedCodexUserAgentOnlyForMatchingHost(){
-        assertEquals("http_headers = { \\"User-Agent\\" = \\"codex_cli_rs/0.177.4\\" }\\n",
+        assertEquals("http_headers = { \"User-Agent\" = \"codex_cli_rs/0.177.4\" }\n",
             ProviderSettings.customProviderHeaders("https://api.xingchiapi.com/v1"));
         assertEquals("",ProviderSettings.customProviderHeaders("https://api.example.com/v1"));
         assertEquals("",ProviderSettings.customProviderHeaders("https://xingchiapi.com/v1"));
