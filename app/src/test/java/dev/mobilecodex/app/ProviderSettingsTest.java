@@ -70,6 +70,12 @@ public class ProviderSettingsTest {
             assertThrows(IOException.class,()->instructions.read("claude"));
         }finally{Files.deleteIfExists(path);Files.deleteIfExists(outside);}
     }
+    @Test public void xingchiUsesWhitelistedCodexUserAgentOnlyForMatchingHost(){
+        assertEquals("http_headers = { \\"User-Agent\\" = \\"codex_cli_rs/0.177.4\\" }\\n",
+            ProviderSettings.customProviderHeaders("https://api.xingchiapi.com/v1"));
+        assertEquals("",ProviderSettings.customProviderHeaders("https://api.example.com/v1"));
+        assertEquals("",ProviderSettings.customProviderHeaders("https://xingchiapi.com/v1"));
+    }
     @Test public void widgetPreferenceIsPersisted(){
         assertTrue(settings.widgets());
         try{settings.setWidgets(false);}catch(IOException e){throw new AssertionError(e);}
