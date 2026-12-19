@@ -228,7 +228,7 @@ final class ProviderSettings {
         }catch(Exception ignored){ /* Invalid URLs are rejected before configuration is written. */ }
         return "";
     }
-    private static String toml(String value){return "\""+value.replace("\","\\\").replace("\"","\\"").replace("\n","\n").replace("\r","\\r")+"\"";}
+    private static String toml(String value){return "\""+value.replace("\\","\\\\").replace("\"","\\\"").replace("\n","\\n").replace("\r","\\r")+"\"";}
     JSONObject delegation(){return obj("enabled",prefs.getBoolean("quota-delegation-enabled",false),"threshold",Math.max(1,Math.min(50,prefs.getInt("quota-delegation-threshold",10))));}
     JSONObject saveDelegation(JSONObject args)throws Exception{
         int threshold=args.getInt("threshold");
