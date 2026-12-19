@@ -1959,7 +1959,7 @@
     state.delegation = await call('delegation.disable'); renderDelegation();
   }
   function accountNeedsLogin() {
-  return state.authState === 'signed_out';
+  return state.authState === 'signed_out' && state.customProvider?.configured !== true;
   }
   function render(next) {
     const previousAccountScope = accountScope(state.account), nextAccountScope = accountScope(next.account);
@@ -2658,9 +2658,26 @@
   function renderProviderSettings(){
     const host=$('provider-defaults-list'),panel=host.closest('[data-settings-panel]');
     if(panel.hidden)return;
-    const key=JSON.stringify([state.providerDefaults,state.localModels,state.models,state.agentProviders,L.language()]);
+    const key=JSON.stringify([state.providerDefaults,state.customProvider,state.localModels,state.models,state.agentProviders,L.language()]);
     if(key!==providerSettingsSignature){
       providerSettingsSignature=key;host.replaceChildren();
+      const custom=state.customProvider||{},customCard=node('section',null,'devtools-card provider-default-card');
+      customCard.append(node('strong',t('Свой API-провайдер')));
+      const customInfo=node('p',custom.configured?(custom.name+' · '+custom.baseUrl+' · '+custom.model):t('Не настроен. Поддерживается OpenAI Responses API.'),'muted');
+      const customButton=button(t(custom.configured?'Изменить подключение':'Подключить свой API'),async()=>{
+        const name=await input(t('Название провайдера'),t('Например, XingChi'),custom.name||'XingChi');if(name===null)return;
+        const baseUrl=await input(t('Адрес API'),t('Нужен endpoint /v1, например https://api.example.com/v1'),custom.baseUrl||'https://api.xingchiapi.com/v1');if(baseUrl===null)return;
+        const model=await input(t('ID модели'),t('Точный model ID из каталога провайдера'),custom.model||'');if(model===null)return;
+        const apiKey=await input(t('API-ключ'),t('Ключ хранится локально в данных приложения'), '');if(apiKey===null)return;
+        await call('settings.customProvider.save',{name,baseUrl,model,apiKey});
+        toast(t('Провайдер сохранён. Runtime перезапустится с новыми настройками.'));
+        // Select the saved model right away; the list is rebuilt asynchronously after the runtime restarts.
+        let tries=0;const pick=()=>{
+          if([...$('model').options].some(o=>o.value===model)){$('model').value=model;$('model').dispatchEvent(new Event('change'));return;}
+          if(++tries<20)window.setTimeout(pick,500);
+        };pick();
+      },'secondary-button');
+      customCard.append(customInfo,customButton);host.append(customCard);
       for(const [id,title] of [['codex','Codex'],['claude','Claude Code'],['agy','Gemini / Antigravity'],['local','Local']]){
         const pref=state.providerDefaults?.[id]||{},card=node('section',null,'devtools-card provider-default-card');
         card.dataset.provider=id;card.append(node('strong',title));

@@ -932,6 +932,7 @@ window.MobileCodexEnglish = {
   "메시지는 최대 50,000자까지 입력할 수 있습니다.": "Messages can contain up to 50,000 characters.",
   "메시지나 첨부 파일을 추가해 주세요.": "Add a message or attachment.",
   "ChatGPT 계정으로 로그인해 주세요.": "Sign in with your ChatGPT account.",
+  "ChatGPT 계정으로 로그인하거나 настройте свой API-провайдер в настройках.": "Sign in with your ChatGPT account or set up your own API provider in Settings.",
   "작업 중": "Working",
   "요청 실패": "Request failed",
   "대화를 찾을 수 없습니다.": "Conversation not found.",

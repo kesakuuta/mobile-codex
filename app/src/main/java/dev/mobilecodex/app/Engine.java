@@ -391,7 +391,7 @@ public final class Engine {
             "messageHistory", messageHistory(active == null ? null : active.optJSONArray("messages"), snapshotMessageStart()),
             "fastMode", active != null && active.optBoolean("fastMode"),
             "agents", agentsView(), "agentProviders", uiJsonCopy(agentProviders), "agentRun", agentRunView(),
-            "providerDefaults", providerSettings.defaults(), "localModels", providerSettings.localProfiles(), "widgetsEnabled", providerSettings.widgets(), "quotaDelegation",providerSettings.delegation(),
+            "providerDefaults", providerSettings.defaults(), "customProvider", providerSettings.customProvider(), "localModels", providerSettings.localProfiles(), "widgetsEnabled", providerSettings.widgets(), "quotaDelegation",providerSettings.delegation(),
             "codexName", active==null?providerSettings.preference("codex").optString("name","Codex"):active.optString("codexName","Codex"),
             "codexAlias", active==null?providerSettings.preference("codex").optString("alias"):active.optString("codexAlias"),
             "sessionModel", active==null?"":active.optString("model"), "sessionEffort",active==null?"":active.optString("effort"),
@@ -497,6 +497,25 @@ public final class Engine {
         try { models = call("model/list", obj("limit", 100, "includeHidden", false)).optJSONArray("data"); }
         catch (Exception ignored) { models = new JSONArray(); }
         if (models == null) models = new JSONArray();
+        includeCustomModel();
+    }
+    private void includeCustomModel() {
+        if (!providerSettings.customConfigured()) return;
+        String id = providerSettings.customProvider().optString("model");
+        if (id.isBlank()) return;
+        if (models == null) models = new JSONArray();
+        boolean found = false;
+        try {
+            for (int i=0;i<models.length();i++) {
+                JSONObject item=models.optJSONObject(i);
+                if (item==null) continue;
+                boolean custom = id.equals(item.optString("model",item.optString("id")));
+                if (custom) found = true;
+                // The configured custom model is the default for new chats.
+                item.put("isDefault", custom);
+            }
+            if (!found) models.put(obj("id",id,"model",id,"displayName",id,"description","Custom API provider model","isDefault",true));
+        } catch (org.json.JSONException ignored) {}
     }
     private void persist() {
         try { persistSessions(sessions); }
@@ -1163,7 +1182,7 @@ public final class Engine {
                         start();
                         JSONArray latest = call("model/list", obj("limit", 100, "includeHidden", false), 10).optJSONArray("data");
                         if (latest == null) throw new IOException(t("모델 목록 응답이 올바르지 않습니다."));
-                        models = latest; publish(); reply.complete(obj("models", models), null);
+                        models = latest; includeCustomModel(); publish(); reply.complete(obj("models", models), null);
                     }
                     case "devtools.check" -> { JSONObject result = devTools.check(codexHome.root(), runtimeAliases()); publish(); reply.complete(result, null); }
                     case "linux.status" -> reply.complete(linux.status(), null);
@@ -1241,6 +1260,7 @@ public final class Engine {
                         stopCodex(); reply.complete(obj("ok", true), null);
                     }
                     case "settings.provider.save" -> { ensureEngineIdle(); providerSettings.saveDefault(args); publish(); reply.complete(snapshot(),null); }
+                    case "settings.customProvider.save" -> { ensureEngineIdle(); providerSettings.saveCustom(args); includeCustomModel(); stopCodex(); publish(); reply.complete(snapshot(),null); }
                     case "settings.local.add" -> { ensureEngineIdle(); providerSettings.addLocal(args); publish(); reply.complete(snapshot(),null); }
                     case "settings.local.remove" -> { ensureEngineIdle(); providerSettings.removeLocal(args.getString("key")); publish(); reply.complete(snapshot(),null); }
                     case "settings.widgets.set" -> { ensureEngineIdle(); providerSettings.setWidgets(args.getBoolean("enabled")); serverThreadId=""; publish(); reply.complete(snapshot(),null); }
@@ -1638,6 +1658,7 @@ public final class Engine {
                 builder = linuxCodex.server(preferred, processHome, cwd,
                     builder.command().subList(1, builder.command().size()), mounts.toArray(new File[0]));
             }
+            if (providerSettings.customConfigured()) providerSettings.configure(config, builder.environment());
             processRelease = preferred;
             diagnostic.stage("service_start");
             if (foregroundRuntime) context.startForegroundService(new Intent(context, EngineService.class));
@@ -1676,6 +1697,7 @@ public final class Engine {
             if (foregroundRuntime) try { models = call("model/list", obj("limit", 100, "includeHidden", false)).optJSONArray("data"); }
             catch (Exception ignored) { models = new JSONArray(); }
             if (models == null) models = new JSONArray();
+            includeCustomModel();
             diagnostic.stage("conversation_restore");
             if (restoreConversation) restoreConversation();
             diagnostic.ready();
@@ -2840,7 +2862,8 @@ public final class Engine {
         JSONArray input = input(text, attachmentIds, skills, mentions);
         if (input.length() == 0) throw new IOException(t("메시지나 첨부 파일을 추가해 주세요."));
         start();
-        if (account.length() == 0) throw new IOException(t("ChatGPT 계정으로 로그인해 주세요."));
+        if (account.length() == 0 && !providerSettings.customConfigured()) throw new IOException(t("ChatGPT 계정으로 로그인하거나 настройте свой API-провайдер в настройках."));
+        if (account.length() == 0 && providerSettings.customConfigured()) model = providerSettings.customProvider().optString("model");
         JSONObject defaults=providerSettings.preference("codex");
         if(active==null){
             if(model.isBlank()){
@@ -3170,7 +3193,7 @@ public final class Engine {
                             start(false);
                         }
                         addAccountRestoreKey = ""; status = t("연결됨");
-                        try { JSONArray data = call("model/list", obj("limit", 100)).optJSONArray("data"); if (data != null) models = data; } catch (Exception ignored) {}
+                        try { JSONArray data = call("model/list", obj("limit", 100)).optJSONArray("data"); if (data != null) { models = data; includeCustomModel(); } } catch (Exception ignored) {}
                     } catch (Exception loginError) {
                         DiagnosticFailure failure = loginFailure(loginError, stage, began);
                         if (adding) {
@@ -4206,7 +4229,7 @@ public final class Engine {
             if (active != session || !run.local.equals(threadId)) return;
             if (roomCommand != null && roomCommand.isAlive()) throw new IOException(t("이전 명령이 종료 중입니다. 잠시 후 다시 보내 주세요."));
             start();
-            if (account.length() == 0) throw new IOException(t("ChatGPT 계정으로 로그인해 주세요."));
+            if (account.length() == 0 && !providerSettings.customConfigured()) throw new IOException(t("ChatGPT 계정으로 로그인하거나 настройте свой API-провайдер в настройках."));
             if (!active.optString("workspaceKey").equals(documents.key())) throw new IOException(t("이 대화의 원래 작업 폴더를 다시 연결해 주세요."));
             String model = run.model.isBlank() ? active.optString("model") : run.model;
             if (activeCodexThreadId().isBlank()) {

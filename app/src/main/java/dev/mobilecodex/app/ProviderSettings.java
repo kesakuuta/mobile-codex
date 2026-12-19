@@ -5,6 +5,17 @@ import android.content.SharedPreferences;
 import java.io.IOException;
 import java.net.URI;
 import java.util.*;
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+import java.security.KeyStore;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
 import org.json.*;
 import static dev.mobilecodex.app.core.Json.*;
 import static dev.mobilecodex.app.core.Texts.t;
@@ -54,6 +65,78 @@ final class ProviderSettings {
             "fastMode",provider.equals("codex")&&args.optBoolean("fastMode",current.optBoolean("fastMode"))));
         write("defaults",all);return all;
     }
+
+    boolean customConfigured(){return !prefs.getString("custom_base_url","").isBlank()&&!prefs.getString("custom_model","").isBlank()&&!prefs.getString("custom_api_key_enc","").isBlank();}
+    String customProviderKeyForRuntime()throws IOException{
+        try{
+            byte[] packed=Base64.decode(prefs.getString("custom_api_key_enc",""),Base64.NO_WRAP);
+            byte[] iv=Arrays.copyOfRange(packed,0,12),ciphertext=Arrays.copyOfRange(packed,12,packed.length);
+            Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.DECRYPT_MODE,secretKey(),new GCMParameterSpec(128,iv));
+            return new String(cipher.doFinal(ciphertext),StandardCharsets.UTF_8);
+        }catch(Exception e){throw new IOException("Не удалось расшифровать API-ключ. Сохрани его заново.",e);}
+    }
+    private static SecretKey secretKey()throws Exception{
+        KeyStore store=KeyStore.getInstance("AndroidKeyStore");store.load(null);
+        java.security.Key existing=store.getKey("mobile_codex_custom_provider_key",null);
+        if(existing instanceof SecretKey)return (SecretKey)existing;
+        KeyGenerator generator=KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore");
+        generator.init(new KeyGenParameterSpec.Builder("mobile_codex_custom_provider_key",KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setRandomizedEncryptionRequired(true).build());
+        return generator.generateKey();
+    }
+    private static String encryptKey(String value)throws Exception{
+        Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,secretKey());
+        byte[] iv=cipher.getIV(),encrypted=cipher.doFinal(value.getBytes(StandardCharsets.UTF_8));
+        byte[] packed=new byte[iv.length+encrypted.length];System.arraycopy(iv,0,packed,0,iv.length);System.arraycopy(encrypted,0,packed,iv.length,encrypted.length);
+        return Base64.encodeToString(packed,Base64.NO_WRAP);
+    }
+    JSONObject customProvider(){
+        return obj("configured",customConfigured(),"name",prefs.getString("custom_name","Custom API"),
+            "baseUrl",prefs.getString("custom_base_url",""),"model",prefs.getString("custom_model",""));
+    }
+    JSONObject saveCustom(JSONObject args)throws Exception{
+        String name=bounded(args.optString("name","Custom API"),40);
+        String base=bounded(args.getString("baseUrl"),500);
+        String model=bounded(args.getString("model"),256);
+        String key=bounded(args.getString("apiKey"),2048);
+        try{
+            URI uri=new URI(base);
+            if(uri.getHost()==null||uri.getUserInfo()!=null||uri.getQuery()!=null||uri.getFragment()!=null||
+                !Set.of("https","http").contains(uri.getScheme())||uri.getPort()>65535||
+                !(uri.getRawPath()==null||uri.getRawPath().isEmpty()||uri.getRawPath().equals("/")||uri.getRawPath().equals("/v1")))
+                throw new IOException("Invalid endpoint");
+            base=uri.getScheme()+"://"+uri.getAuthority()+((uri.getRawPath()==null||uri.getRawPath().isEmpty()||uri.getRawPath().equals("/"))?"/v1":uri.getRawPath().replaceAll("/$",""));
+        }catch(Exception e){throw new IOException("Укажи корректный URL API, например https://api.example.com/v1");}
+        if(model.isBlank()||key.isBlank())throw new IOException("Нужны model ID и API key.");
+        String encrypted;
+        try{encrypted=encryptKey(key);}catch(Exception e){throw new IOException("Не удалось защитить API-ключ хранилищем Android.",e);}
+        if(!prefs.edit().putString("custom_name",name.isBlank()?"Custom API":name).putString("custom_base_url",base)
+            .putString("custom_model",model).putString("custom_api_key_enc",encrypted).commit())throw new IOException("Не удалось сохранить провайдера.");
+        return customProvider();
+    }
+    void configure(File config, Map<String,String> environment)throws IOException{
+        if(!customConfigured())return;
+        String old=config.isFile()?new String(Files.readAllBytes(config.toPath()),StandardCharsets.UTF_8):"";
+        String begin="# MOBILE_CODEX_CUSTOM_PROVIDER_BEGIN",end="# MOBILE_CODEX_CUSTOM_PROVIDER_END";
+        int a=old.indexOf(begin),b=a<0?-1:old.indexOf(end,a);
+        if(a>=0&&b>=0)old=old.substring(0,a)+old.substring(b+end.length());
+        String model=prefs.getString("custom_model","");
+        String providerBlock="\n\n"+begin+"\n[model_providers.mobile_custom_api]\n"+
+            "name = "+toml(prefs.getString("custom_name","Custom API"))+"\n"+
+            "base_url = "+toml(prefs.getString("custom_base_url",""))+"\n"+
+            "wire_api = \"responses\"\n"+
+            "env_key = \"MOBILE_CODEX_CUSTOM_API_KEY\"\n"+
+            "requires_openai_auth = false\n"+end+"\n";
+        // Root-level selections must precede TOML tables.
+        String[] lines=old.split("\n",-1);StringBuilder root=new StringBuilder();StringBuilder rest=new StringBuilder();boolean tables=false;
+        for(String line:lines){if(!tables&&line.trim().startsWith("["))tables=true;(tables?rest:root).append(line).append('\n');}
+        String rootText=root.toString().replaceAll("(?m)^\s*model_provider\s*=.*(?:\r?\n|$)","")
+            .replaceAll("(?m)^\s*model\s*=.*(?:\r?\n|$)","");
+        String merged="model = "+toml(model)+"\nmodel_provider = \"mobile_custom_api\"\n"+rootText+rest+providerBlock;
+        Files.write(config.toPath(),merged.getBytes(StandardCharsets.UTF_8));
+        environment.put("MOBILE_CODEX_CUSTOM_API_KEY",customProviderKeyForRuntime());
+    }
+    private static String toml(String value){return "\""+value.replace("\\","\\\\").replace("\"","\\\"").replace("\n","\\n").replace("\r","\\r")+"\"";}
     JSONObject delegation(){return obj("enabled",prefs.getBoolean("quota-delegation-enabled",false),"threshold",Math.max(1,Math.min(50,prefs.getInt("quota-delegation-threshold",10))));}
     JSONObject saveDelegation(JSONObject args)throws Exception{
         int threshold=args.getInt("threshold");

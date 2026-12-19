@@ -226,3 +226,18 @@ Authentication data stays in app-private storage and is excluded from Android ba
 Original Mobile Codex code and original artwork are licensed under **[GPL-3.0-only](LICENSE)**. Copyright © 2026 nokryong and contributors. Third-party components retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). This license does not grant rights to third-party trademarks.
 
 Bug reports, patches, and translation improvements are welcome. Contributions to the original project code are provided under GPL-3.0-only. Please report your device model, Android version, app version, reproduction steps, and logs with credentials and personal content removed.
+
+
+## Custom API provider (Mobile Codex patch)
+
+The Android app now includes a custom provider entry under Settings → AI:
+- Base URL ending in `/v1` (for example `https://api.xingchiapi.com/v1`)
+- model ID supplied by the provider
+- API key stored encrypted with Android Keystore
+- Codex runtime configured to use the OpenAI Responses API (`/responses`) without ChatGPT login
+
+The provider must implement the OpenAI Responses API. A `/v1/models` catalog alone is not enough; this first patch asks for the model ID manually. Chat Completions-only endpoints are not compatible with this route.
+
+The API key is injected into the Codex process environment and is not written into `config.toml`. Existing Codex configuration is retained, with the selected model/provider keys managed by the app.
+
+Build status: Java/Android compilation has not been verified in this environment because the Gradle wrapper could not download Gradle (network DNS unavailable). The web JavaScript passed `node --check`.
