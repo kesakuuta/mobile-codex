@@ -1454,7 +1454,17 @@
     optionsSummary();
   }
   function renderModelList() {
-    const target = $('model-list'), focused = target.contains(document.activeElement) ? document.activeElement.value : null;
+    const target = $('model-list'), needsLogin = accountNeedsLogin();
+    // Do not show the bundled/default model placeholders before Codex login.
+    // Keep the model data intact so it can appear normally after authentication.
+    $('model-picker-model').hidden = needsLogin;
+    target.hidden = needsLogin;
+    if (needsLogin) {
+      target.replaceChildren();
+      sizeModelPicker();
+      return;
+    }
+    const focused = target.contains(document.activeElement) ? document.activeElement.value : null;
     target.replaceChildren();
     const choices = state.models.filter(m => (m.model || m.id) !== LEGACY_PRO_MODEL).map(m => ({id:m.model || m.id, label:m.displayName || m.model || m.id, description:m.description || m.model || m.id}));
     if ($('model').value && !choices.some(m => m.id === $('model').value)) target.append(node('p', $('model').value + ' · ' + t('목록 확인 필요'), 'muted'));
