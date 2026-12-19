@@ -203,6 +203,7 @@ final class ProviderSettings {
             "wire_api = \"responses\"\n"+
             "env_key = \"MOBILE_CODEX_CUSTOM_API_KEY\"\n"+
             "requires_openai_auth = false\n"+
+            "disable_response_storage = true\n"+
             "supports_websockets = false\n"+end+"\n";
         // Root-level selections must precede TOML tables.
         String[] lines=old.split("\n",-1);StringBuilder root=new StringBuilder();StringBuilder rest=new StringBuilder();boolean tables=false;
